@@ -42,7 +42,8 @@ h1{font-size:26px;margin:0;width:100%;white-space:nowrap}
 #paste input{width:100%;margin:8px 0;padding:10px;background:#0b1424;border:1px solid #33507f;border-radius:10px;font-size:16px}
 .row{display:flex;gap:8px;flex-wrap:wrap}
 footer{margin-top:22px;color:var(--sub);font-size:13px}
-#run{position:fixed;inset:0;display:none;background:#000}
+#run{position:fixed;left:0;top:0;width:100vw;height:100vh;height:100lvh;display:none;background:#000}
+body.running{background:#000}
 #run iframe{position:absolute;left:0;top:0;width:100%;height:100%;border:0;background:#fff}
 #run.rot iframe{transform-origin:0 0;transform:rotate(90deg)}
 #run.gap:not(.rot) iframe{top:env(safe-area-inset-top);height:calc(100% - env(safe-area-inset-top))}
@@ -176,13 +177,13 @@ async function openApp(a){
   f.allow='camera *; microphone *; fullscreen *; geolocation *; autoplay *; clipboard-write *; accelerometer *; gyroscope *; screen-wake-lock *';
   f.allowFullscreen=true;f.src=blobUrl;
   $('run').innerHTML='';$('run').append(f);$('run').classList.toggle('gap',!!a.gap);fitRot();
-  $('run').style.display='block';$('home').style.display='none';
+  $('run').style.display='block';$('home').style.display='none';document.body.classList.add('running');
   placeBack();$('back').style.display='block';
   if(location.hash!=='#'+a.id)history.pushState(null,'','#'+a.id);
   try{wake=await navigator.wakeLock?.request('screen')}catch{}
 }
 function closeApp(push){
-  $('run').innerHTML='';$('run').style.display='none';$('home').style.display='';
+  $('run').innerHTML='';$('run').style.display='none';$('home').style.display='';document.body.classList.remove('running');
   $('back').style.display='none';$('back').classList.remove('open');current=null;
   if(blobUrl){URL.revokeObjectURL(blobUrl);blobUrl=null}
   try{wake&&wake.release()}catch{}wake=null;
@@ -193,7 +194,7 @@ function closeApp(push){
 function fitRot(){
   const a=current,f=$('run').querySelector('iframe');if(!a||!f)return;
   $('run').classList.toggle('rot',!!a.rot);
-  if(a.rot){const W=innerWidth,H=innerHeight;Object.assign(f.style,{width:H+'px',height:W+'px',left:W+'px',top:'0px'})}
+  if(a.rot){const W=$('run').clientWidth,H=$('run').clientHeight;Object.assign(f.style,{width:H+'px',height:W+'px',left:W+'px',top:'0px'})}
   else f.removeAttribute('style');
   $('mRot').textContent=a.rot?'⟲ 縦向きにもどす':'⟳ 横向きにする';
 }
