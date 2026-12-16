@@ -176,8 +176,8 @@ async function openApp(a){
   const f=document.createElement('iframe');
   f.allow='camera *; microphone *; fullscreen *; geolocation *; autoplay *; clipboard-write *; accelerometer *; gyroscope *; screen-wake-lock *';
   f.allowFullscreen=true;f.src=blobUrl;
-  $('run').innerHTML='';$('run').append(f);$('run').classList.toggle('gap',!!a.gap);fitRot();
-  $('run').style.display='block';$('home').style.display='none';document.body.classList.add('running');
+  $('run').innerHTML='';$('run').append(f);$('run').classList.toggle('gap',!!a.gap);
+  $('run').style.display='block';$('home').style.display='none';document.body.classList.add('running');fitRot();
   placeBack();$('back').style.display='block';
   if(location.hash!=='#'+a.id)history.pushState(null,'','#'+a.id);
   try{wake=await navigator.wakeLock?.request('screen')}catch{}
