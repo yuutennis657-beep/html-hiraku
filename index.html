@@ -45,8 +45,6 @@ footer{margin-top:22px;color:var(--sub);font-size:13px}
 #run{position:fixed;left:0;top:0;width:100vw;height:100vh;height:100lvh;display:none;background:#000}
 body.running{background:#000}
 #run iframe{position:absolute;left:0;top:0;width:100%;height:100%;border:0;background:#fff}
-#run.rot iframe{transform-origin:0 0;transform:rotate(90deg)}
-#run.gap:not(.rot) iframe{top:env(safe-area-inset-top);height:calc(100% - env(safe-area-inset-top))}
 #back{position:fixed;z-index:9;display:none;touch-action:none;user-select:none;-webkit-user-select:none}
 #dot{width:34px;height:34px;border-radius:50%;background:rgba(0,0,0,.28);border:1.5px solid rgba(255,255,255,.55);display:grid;place-items:center;padding:0;min-height:0}
 #dot::after{content:"";width:12px;height:12px;border-radius:3px;border:2px solid rgba(255,255,255,.8)}
@@ -75,7 +73,7 @@ body.running{background:#000}
   </div>
   <div id="grid"></div>
   <div id="empty" hidden>まだアプリがありません。<br>「＋ ファイルから追加」で、ファイルアプリのHTMLを選んでください。いくつかまとめて選べます。</div>
-  <footer>アプリはこのiPhoneの中だけに保存されます（外には送りません）。<br>開いたアプリの右上の小さな丸をタップすると一覧に戻れます。丸はドラッグで動かせます。<br>横長のアプリは、丸のメニューの「横向きにする」で、縦に持ったまま横画面として確かめられます。</footer>
+  <footer>アプリはこのiPhoneの中だけに保存されます（外には送りません）。<br>開いたアプリの右上の小さな丸をタップすると一覧に戻れます。丸はドラッグで動かせます。<br>横長のアプリは、丸のメニューの「横向きにする」で、縦に持ったまま横画面として確かめられます。<br>Chromebook用に作ったアプリは「大きさ」をChromebookにすると、その画面の大きさで作ってから縮めて全部見せます。</footer>
   <input type="file" id="file" accept=".html,.htm,text/html" multiple hidden>
 </div>
 <div id="run"></div>
@@ -84,6 +82,7 @@ body.running{background:#000}
   <div id="menu">
     <button id="mHome">◀ 一覧へもどる</button>
     <button id="mRot">⟳ 横向きにする</button>
+    <button id="mSize">▭ 大きさ：ぴったり</button>
     <button id="mReload">↻ はじめから</button>
     <button id="mClose">× 閉じる</button>
   </div>
@@ -120,6 +119,7 @@ function render(){
       <button data-a="ren">名前</button>
       <button data-a="gap" class="${a.gap?'on':''}">上をあける</button>
       <button data-a="rot" class="${a.rot?'on':''}">横向き</button>
+      <button data-a="size" class="${a.size?'on':''}">${sizeLabel(a.size)}</button>
       <button data-a="auto" class="${auto===a.id?'on':''}">起動で開く</button>
       <button data-a="del" class="del">消す</button>
     </div></div>`).join('');
@@ -153,6 +153,7 @@ $('grid').addEventListener('click',async e=>{
   if(act==='up'||act==='down'){const j=act==='up'?i-1:i+1;if(j<0||j>=apps.length)return;const o=apps[j].order;apps[j].order=a.order;a.order=o;await put(apps[j]);await put(a)}
   if(act==='ren'){const nm=await ask('新しい名前',a.name);if(nm){a.name=nm;await put(a)}}
   if(act==='gap'){a.gap=!a.gap;await put(a);toast(a.gap?'画面の上（時計のところ）をあけます':'画面ぜんぶを使います')}
+  if(act==='size'){a.size=nextSize(a.size);await put(a);toast('大きさ：'+sizeLabel(a.size))}
   if(act==='rot'){a.rot=!a.rot;await put(a);toast(a.rot?'縦に持ったまま横向きで表示します':'ふつうの向きで表示します')}
   if(act==='auto'){const cur=LS.get('auto',null);LS.set('auto',cur===a.id?null:a.id);toast(cur===a.id?'起動したら一覧を出します':'起動したらすぐこのアプリを開きます')}
   if(act==='del'){if(await ask(`「${a.name}」を消しますか？（もとに戻せません）`,null)){await del(a.id);if(LS.get('auto',null)===a.id)LS.set('auto',null)}}
@@ -191,13 +192,27 @@ function closeApp(push){
   load();
 }
 // 横向き表示：縦持ちのまま、アプリを90度回して横長の画面として見せる
+// 大きさ：ぴったり＝画面に合わせる／ほかは その画面の大きさで作ってから縮めて全部入れる
+const SIZES=[null,'1366x768','1280x800','1024x768'];
+const SNAME={'1366x768':'Chromebook','1280x800':'Chromebook大','1024x768':'iPad'};
+function sizeLabel(z){return z?SNAME[z]+' '+z.replace('x','×'):'ぴったり'}
+function nextSize(z){return SIZES[(SIZES.indexOf(z||null)+1)%SIZES.length]}
 function fitRot(){
   const a=current,f=$('run').querySelector('iframe');if(!a||!f)return;
-  $('run').classList.toggle('rot',!!a.rot);
-  if(a.rot){const W=$('run').clientWidth,H=$('run').clientHeight;Object.assign(f.style,{width:H+'px',height:W+'px',left:W+'px',top:'0px'})}
-  else f.removeAttribute('style');
+  let W=$('run').clientWidth,H=$('run').clientHeight,top=0;
+  if(a.gap&&!a.rot){top=$('sat').offsetHeight;H-=top}
+  const aw=a.rot?H:W,ah=a.rot?W:H;
+  let vw=aw,vh=ah,sc=1;
+  if(a.size){[vw,vh]=a.size.split('x').map(Number);sc=Math.min(aw/vw,ah/vh)}
+  const dw=vw*sc,dh=vh*sc;
+  let tf;
+  if(a.rot){const ox=(W-dh)/2,oy=top+(H-dw)/2;tf=`translate(${ox+dh}px,${oy}px) rotate(90deg) scale(${sc})`}
+  else{const ox=(W-dw)/2,oy=top+(H-dh)/2;tf=`translate(${ox}px,${oy}px) scale(${sc})`}
+  Object.assign(f.style,{width:vw+'px',height:vh+'px',left:'0px',top:'0px',transformOrigin:'0 0',transform:tf});
   $('mRot').textContent=a.rot?'⟲ 縦向きにもどす':'⟳ 横向きにする';
+  $('mSize').textContent='▭ 大きさ：'+sizeLabel(a.size);
 }
+$('mSize').onclick=()=>{if(!current)return;current.size=nextSize(current.size);put(current);fitRot();toast('大きさ：'+sizeLabel(current.size))};
 $('mRot').onclick=()=>{if(!current)return;current.rot=!current.rot;put(current);fitRot();$('back').classList.remove('open')};
 $('mHome').onclick=()=>closeApp(true);
 $('mClose').onclick=()=>$('back').classList.remove('open');
