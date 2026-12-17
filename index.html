@@ -83,6 +83,7 @@ body.running{background:#000}
     <button id="mHome">◀ 一覧へもどる</button>
     <button id="mRot">⟳ 横向きにする</button>
     <button id="mSize">▭ 大きさ：ぴったり</button>
+    <button id="mFull">▔ 上まで使う</button>
     <button id="mReload">↻ はじめから</button>
     <button id="mClose">× 閉じる</button>
   </div>
@@ -92,6 +93,7 @@ body.running{background:#000}
 <script>
 {
 const $=i=>document.getElementById(i);
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
 const COLORS=['#ffc83d','#4fc3f7','#81e6a8','#ff8a80','#ce93d8','#ffb74d','#90caf9','#f48fb1'];
 let db,apps=[],editing=false,current=null,blobUrl=null,wake=null;
 const LS={get(k,d){try{const v=localStorage.getItem('hh_'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('hh_'+k,JSON.stringify(v))}catch{}}};
@@ -117,7 +119,7 @@ function render(){
     <div class="tools">
       <button data-a="up">↑</button><button data-a="down">↓</button>
       <button data-a="ren">名前</button>
-      <button data-a="gap" class="${a.gap?'on':''}">上をあける</button>
+      <button data-a="gap" class="${a.full?'on':''}">上まで使う</button>
       <button data-a="rot" class="${a.rot?'on':''}">横向き</button>
       <button data-a="size" class="${a.size?'on':''}">${sizeLabel(a.size)}</button>
       <button data-a="auto" class="${auto===a.id?'on':''}">起動で開く</button>
@@ -128,7 +130,7 @@ function render(){
 async function addHTML(html,name){
   const id='a'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   const order=apps.length?Math.max(...apps.map(a=>a.order))+1:0;
-  await put({id,name:titleOf(html,name),html,order,added:Date.now(),opened:0,gap:false});
+  await put({id,name:titleOf(html,name),html,order,added:Date.now(),opened:0});
   return id;
 }
 $('pick').onclick=()=>$('file').click();
@@ -152,7 +154,7 @@ $('grid').addEventListener('click',async e=>{
   const i=apps.indexOf(a),act=b.dataset.a;
   if(act==='up'||act==='down'){const j=act==='up'?i-1:i+1;if(j<0||j>=apps.length)return;const o=apps[j].order;apps[j].order=a.order;a.order=o;await put(apps[j]);await put(a)}
   if(act==='ren'){const nm=await ask('新しい名前',a.name);if(nm){a.name=nm;await put(a)}}
-  if(act==='gap'){a.gap=!a.gap;await put(a);toast(a.gap?'画面の上（時計のところ）をあけます':'画面ぜんぶを使います')}
+  if(act==='gap'){a.full=!a.full;await put(a);toast(a.full?'時計のところまで画面ぜんぶを使います':'時計の下から表示します')}
   if(act==='size'){a.size=nextSize(a.size);await put(a);toast('大きさ：'+sizeLabel(a.size))}
   if(act==='rot'){a.rot=!a.rot;await put(a);toast(a.rot?'縦に持ったまま横向きで表示します':'ふつうの向きで表示します')}
   if(act==='auto'){const cur=LS.get('auto',null);LS.set('auto',cur===a.id?null:a.id);toast(cur===a.id?'起動したら一覧を出します':'起動したらすぐこのアプリを開きます')}
@@ -177,7 +179,7 @@ async function openApp(a){
   const f=document.createElement('iframe');
   f.allow='camera *; microphone *; fullscreen *; geolocation *; autoplay *; clipboard-write *; accelerometer *; gyroscope *; screen-wake-lock *';
   f.allowFullscreen=true;f.src=blobUrl;
-  $('run').innerHTML='';$('run').append(f);$('run').classList.toggle('gap',!!a.gap);
+  $('run').innerHTML='';$('run').append(f);
   $('run').style.display='block';$('home').style.display='none';document.body.classList.add('running');fitRot();
   placeBack();$('back').style.display='block';
   if(location.hash!=='#'+a.id)history.pushState(null,'','#'+a.id);
@@ -199,8 +201,11 @@ function sizeLabel(z){return z?SNAME[z]+' '+z.replace('x','×'):'ぴったり'}
 function nextSize(z){return SIZES[(SIZES.indexOf(z||null)+1)%SIZES.length]}
 function fitRot(){
   const a=current,f=$('run').querySelector('iframe');if(!a||!f)return;
-  let W=$('run').clientWidth,H=$('run').clientHeight,top=0;
-  if(a.gap&&!a.rot){top=$('sat').offsetHeight;H-=top}
+  const r=$('run');r.style.height='';
+  let W=r.clientWidth,H=r.clientHeight,top=0;
+  // iPhoneのホーム画面アプリでは高さが時計の分だけ短く測られることがある→画面の本当の高さを使う
+  if(standalone){const sh=W<=screen.width+1?screen.height:screen.width;if(sh>H){H=sh;r.style.height=H+'px'}}
+  if(!a.full&&!a.rot){top=$('sat').offsetHeight;H-=top}
   const aw=a.rot?H:W,ah=a.rot?W:H;
   let vw=aw,vh=ah,sc=1;
   if(a.size){[vw,vh]=a.size.split('x').map(Number);sc=Math.min(aw/vw,ah/vh)}
@@ -210,8 +215,10 @@ function fitRot(){
   else{const ox=(W-dw)/2,oy=top+(H-dh)/2;tf=`translate(${ox}px,${oy}px) scale(${sc})`}
   Object.assign(f.style,{width:vw+'px',height:vh+'px',left:'0px',top:'0px',transformOrigin:'0 0',transform:tf});
   $('mRot').textContent=a.rot?'⟲ 縦向きにもどす':'⟳ 横向きにする';
+  $('mFull').textContent=a.full?'▁ 時計の下から表示':'▔ 上まで使う';
   $('mSize').textContent='▭ 大きさ：'+sizeLabel(a.size);
 }
+$('mFull').onclick=()=>{if(!current)return;current.full=!current.full;put(current);fitRot();$('back').classList.remove('open')};
 $('mSize').onclick=()=>{if(!current)return;current.size=nextSize(current.size);put(current);fitRot();toast('大きさ：'+sizeLabel(current.size))};
 $('mRot').onclick=()=>{if(!current)return;current.rot=!current.rot;put(current);fitRot();$('back').classList.remove('open')};
 $('mHome').onclick=()=>closeApp(true);
@@ -238,7 +245,6 @@ function placeBack(){
 }
 
 // ===== ホーム画面に追加していないときの案内 =====
-const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
 if(!standalone){$('hint').hidden=false;$('hint').innerHTML='<b>全画面で使うには、先にホーム画面に追加してください。</b><br>Safariの下の「共有」ボタン（□に↑）→「ホーム画面に追加」→「追加」。<br>そのあと、ホーム画面のアイコンから開いて、そこでHTMLを追加します（Safariで追加したものはホーム画面の方には出ません）。'}
 
 (async()=>{
